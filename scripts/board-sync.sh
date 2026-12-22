@@ -17,9 +17,18 @@ STATUS="${STATUS#status:}"
 lane="${LANES[${STATUS:-inbox}]:-}"
 [[ -z "$lane" ]] && { echo "No lane for status '${STATUS}'."; exit 0; }
 
-item_id=$(gh project item-add "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --url "$ISSUE_URL" --format json --jq '.id')
-project_id=$(gh project view "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json --jq '.id')
-fields=$(gh project field-list "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json --limit 50)
+# gh must tell a user from an organization; with only the `project` scope it can't look up
+# organizations and fails with "unknown owner type". When the board belongs to the token's own
+# user, "@me" skips that lookup.
+owner="$PROJECT_OWNER"
+token_user=$(gh api user --jq '.login' 2>/dev/null || true)
+if [[ -n "$token_user" && "${token_user,,}" == "${PROJECT_OWNER,,}" ]]; then
+  owner="@me"
+fi
+
+item_id=$(gh project item-add "$PROJECT_NUMBER" --owner "$owner" --url "$ISSUE_URL" --format json --jq '.id')
+project_id=$(gh project view "$PROJECT_NUMBER" --owner "$owner" --format json --jq '.id')
+fields=$(gh project field-list "$PROJECT_NUMBER" --owner "$owner" --format json --limit 50)
 field_id=$(jq -r '.fields[] | select(.name == "Lane") | .id' <<<"$fields")
 option_id=$(jq -r --arg lane "$lane" '.fields[] | select(.name == "Lane") | .options[] | select(.name == $lane) | .id' <<<"$fields")
 

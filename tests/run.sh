@@ -222,6 +222,18 @@ rule "api repos/me/app/commits/abc1234/status --jq *agent-test*" "error"
 run recover.sh
 called "-f agent=tester -f number=20"
 
+
+# ---------------------------------------------------------------- board sync
+setup "board sync uses @me for the token's own boards"
+export PROJECT_OWNER=MrJean PROJECT_NUMBER=1 ISSUE_URL=https://github.com/MrJean/app/issues/1 STATUS=status:ready
+rule "api user --jq .login" "mrjean"
+rule "project field-list *" '{"fields":[{"name":"Lane","id":"F1","options":[{"name":"Ready","id":"O2"}]}]}'
+run board-sync.sh
+rc_is 0
+called "project item-add 1 --owner @me"
+called "project item-edit --id"
+called "--single-select-option-id O2"
+
 # ---------------------------------------------------------------- findings rendering
 setup "findings render blocking first with file and line"
 out=$(source "$ROOT/scripts/lib/common.sh"; findings_markdown '{"findings":[{"severity":"minor","file":"b.ts","issue":"nit","suggestion":"s"},{"severity":"blocking","file":"a.ts","line":3,"issue":"bug","suggestion":"fix"}]}')
