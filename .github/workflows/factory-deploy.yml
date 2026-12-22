@@ -1,0 +1,208 @@
+name: "Factory · Deploy"
+
+# On every push to the default branch: build, deploy (GitHub Pages or Netlify), then the deploy
+# agent smoke-tests the live site. Healthy -> tickets to Done. Broken -> incident + revert PR.
+
+on:
+  workflow_call:
+    inputs:
+      app_id: { type: string, required: true }
+      factory_repository: { type: string, default: MrJean/dark-factory }
+      factory_ref: { type: string, default: v1 }
+      config_path: { type: string, default: factory.yml }
+      entry_workflow: { type: string, default: dark-factory.yml }
+    secrets:
+      ANTHROPIC_API_KEY: { required: true }
+      FACTORY_APP_PRIVATE_KEY: { required: true }
+      NETLIFY_AUTH_TOKEN: { required: false }
+    outputs:
+      url:
+        value: ${{ jobs.verify.outputs.url }}
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      target: ${{ steps.cfg.outputs.deploy_target }}
+      node: ${{ steps.cfg.outputs.project_node_version }}
+      install: ${{ steps.cfg.outputs.commands_install }}
+      build: ${{ steps.cfg.outputs.commands_build }}
+      out_dir: ${{ steps.cfg.outputs.build_output_dir }}
+      netlify_site: ${{ steps.cfg.outputs.deploy_netlify_site_id }}
+    env:
+      CORE: .factory-core
+      CONFIG_PATH: ${{ inputs.config_path }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: ${{ inputs.config_path }}
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: ${{ inputs.factory_repository }}
+          ref: ${{ inputs.factory_ref }}
+          path: .factory-core
+          persist-credentials: false
+      - id: cfg
+        run: bash "$CORE/scripts/lib/load-config.sh"
+
+  pages-build:
+    needs: config
+    if: needs.config.outputs.target == 'github-pages'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ needs.config.outputs.node }}
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+      - name: Install
+        env:
+          CMD: ${{ needs.config.outputs.install }}
+        run: bash -c "$CMD"
+      - name: Build
+        env:
+          CMD: ${{ needs.config.outputs.build }}
+          # "/<repo>" for a project site, "" for <user>.github.io. The project's build reads it.
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: bash -c "$CMD"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
+        with:
+          path: ${{ needs.config.outputs.out_dir }}
+
+  pages-deploy:
+    needs: pages-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: factory-deploy
+      cancel-in-progress: false
+    # Add required reviewers to this environment in the repo settings for a human gate.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+
+  netlify:
+    needs: config
+    if: needs.config.outputs.target == 'netlify'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    concurrency:
+      group: factory-deploy
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ needs.config.outputs.node }}
+      - name: Install and build
+        env:
+          INSTALL: ${{ needs.config.outputs.install }}
+          BUILD: ${{ needs.config.outputs.build }}
+        run: |
+          bash -c "$INSTALL"
+          bash -c "$BUILD"
+      - name: Deploy to Netlify
+        id: deploy
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ needs.config.outputs.netlify_site }}
+          OUT_DIR: ${{ needs.config.outputs.out_dir }}
+        run: |
+          npx --yes netlify-cli deploy --prod --dir "$OUT_DIR" --site "$NETLIFY_SITE_ID" --json > netlify.json
+          echo "url=$(jq -r '.url' netlify.json)/" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: [config, pages-deploy, netlify]
+    if: always() && (needs.pages-deploy.result == 'success' || needs.netlify.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      url: ${{ env.DEPLOY_URL }}
+    env:
+      CORE: .factory-core
+      CONFIG_PATH: ${{ inputs.config_path }}
+      ENTRY_WORKFLOW: ${{ inputs.entry_workflow }}
+      DEPLOY_URL: ${{ needs.pages-deploy.outputs.url || needs.netlify.outputs.url }}
+    steps:
+      - name: Get factory bot token
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ inputs.app_id }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: ${{ inputs.factory_repository }}
+          ref: ${{ inputs.factory_ref }}
+          path: .factory-core
+          persist-credentials: false
+      - id: cfg
+        run: bash "$CORE/scripts/lib/load-config.sh" deployer
+      - name: Find the shipped tickets
+        id: prep
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SMOKE_PATHS: ${{ steps.cfg.outputs.deploy_smoke_paths }}
+        run: bash "$CORE/scripts/deploy-prepare.sh"
+      - name: Deploy agent (smoke test)
+        id: claude
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ steps.app.outputs.app-slug }}[bot]
+          prompt: |
+            Read `.factory-core/agents/deployer/AGENT.md` and follow it exactly.
+            The live site is at ${{ env.DEPLOY_URL }}.
+          claude_args: |
+            --model ${{ steps.cfg.outputs.models_deployer }}
+            --max-turns 40
+            --allowedTools "Read,Glob,Grep,Bash(curl:*),Bash(sleep:*)"
+            --json-schema '${{ steps.cfg.outputs.schema }}'
+      - name: Close out or roll back
+        if: always() && steps.prep.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          RESULT: ${{ steps.claude.outputs.structured_output }}
+          JOB_STATUS: ${{ steps.claude.outcome }}
+          PR: ${{ steps.prep.outputs.pr }}
+          ISSUES: ${{ steps.prep.outputs.issues }}
+          DEFAULT_BRANCH: ${{ steps.cfg.outputs.project_default_branch }}
+        run: bash "$CORE/scripts/deploy-decision.sh"

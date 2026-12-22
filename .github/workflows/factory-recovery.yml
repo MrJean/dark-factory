@@ -1,0 +1,55 @@
+name: "Factory · Recovery"
+
+# Scheduled: finds tickets that stopped moving and restarts the right agent, or hands them to a human.
+
+on:
+  workflow_call:
+    inputs:
+      app_id: { type: string, required: true }
+      factory_repository: { type: string, default: MrJean/dark-factory }
+      factory_ref: { type: string, default: v1 }
+      config_path: { type: string, default: factory.yml }
+      entry_workflow: { type: string, default: dark-factory.yml }
+    secrets:
+      FACTORY_APP_PRIVATE_KEY: { required: true }
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    concurrency:
+      group: factory-recovery
+      cancel-in-progress: false
+    env:
+      CORE: .factory-core
+      CONFIG_PATH: ${{ inputs.config_path }}
+      ENTRY_WORKFLOW: ${{ inputs.entry_workflow }}
+    steps:
+      - name: Get factory bot token
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ inputs.app_id }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: ${{ inputs.config_path }}
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: ${{ inputs.factory_repository }}
+          ref: ${{ inputs.factory_ref }}
+          path: .factory-core
+          persist-credentials: false
+      - id: cfg
+        run: bash "$CORE/scripts/lib/load-config.sh"
+      - name: Recover stuck tickets
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          STALE_MINUTES: ${{ steps.cfg.outputs.limits_stale_minutes }}
+          MAX_RETRIES: ${{ steps.cfg.outputs.limits_max_recovery_retries }}
+          DEFAULT_BRANCH: ${{ steps.cfg.outputs.project_default_branch }}
+        run: bash "$CORE/scripts/recover.sh"

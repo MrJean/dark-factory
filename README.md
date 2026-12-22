@@ -98,9 +98,12 @@ bash setup/setup-board.sh MrJean          # prints the board number
 
 Open the board, switch to **Board** view, set **Column by: Lane**.
 
-Create a classic personal access token with only the **project** scope (Settings → Developer
-settings → Personal access tokens → Tokens (classic)). Boards owned by a personal account can't
-be reached by an App, so board sync is the one place that uses it.
+Create a classic personal access token (Settings → Developer settings → Personal access tokens →
+Tokens (classic)) with only the **`project`** scope ticked: the top-level box, "Full control of
+projects", not just `read:project`. Leave everything else unticked. If any project repo is
+private, also tick `repo`, so the token can see that repo's issues to put them on the board.
+Set an expiry; when it lapses, only board sync stops. Boards owned by a personal account can't
+be reached by an App, so board sync is the one place that uses this token.
 
 ## Onboard a project
 
@@ -108,7 +111,7 @@ be reached by an App, so board sync is the one place that uses it.
 npx create-next-app@latest my-site --ts --eslint --app --use-npm
 bash dark-factory/setup/apply-template.sh my-site
 cd my-site
-npm i -D vitest @vitejs/plugin-react jsdom @testing-library/react @testing-library/dom
+npm i -D @types/node@22 vitest @vitejs/plugin-react jsdom @testing-library/react @testing-library/dom
 npm run lint && npm run typecheck && npm test && npm run build
 gh repo create MrJean/my-site --public --source . --push
 cd ..
@@ -117,9 +120,29 @@ ANTHROPIC_API_KEY=sk-ant-... FACTORY_APP_KEY_FILE=~/Downloads/app.private-key.pe
   bash dark-factory/setup/setup-project.sh MrJean/my-site --app-id 123456 --board 1
 ```
 
+**Already created the repo on GitHub?** Build the app inside a clone instead, then push:
+
+```bash
+gh repo clone MrJean/my-site && cd my-site
+npx create-next-app@latest . --ts --eslint --app --use-npm   # "." = inside this folder
+bash ../dark-factory/setup/apply-template.sh .
+npm i -D @types/node@22 vitest @vitejs/plugin-react jsdom @testing-library/react @testing-library/dom
+npm run lint && npm run typecheck && npm test && npm run build
+git add -A && git commit -m "Next.js app connected to the dark factory" && git push -u origin main
+cd ..   # then run setup-project.sh as above
+```
+
+If `create-next-app` refuses because the repo already has a README or license, move those out
+first and put them back afterwards. If the repo already holds a Next.js app, start at `apply-template.sh`.
+
 `setup-project.sh` creates the labels, variables and secrets, links the board, turns on
 auto-merge and Pages (built by Actions), and protects `main`. Install the App on the new repo
 if you haven't. Then open an issue with the **Factory ticket** template and watch the board.
+
+Nothing is deployed yet at this point: the first deploy happens on the first merge to `main`.
+To publish the starter site now (a good end-to-end test of the App, secrets and Pages), run
+Actions → **Dark Factory** → *Run workflow* with agent `deploy`. Runs that failed before setup
+was finished can be ignored.
 
 > GitHub Pages and rulesets on **private** personal repos need GitHub Pro; on Free, keep
 > project repos public.

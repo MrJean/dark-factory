@@ -1,0 +1,41 @@
+name: "Factory · Board sync"
+
+# Mirrors an issue's status:* label onto the Lane field of the shared Project board.
+
+on:
+  workflow_call:
+    inputs:
+      issue_url: { type: string, required: true }
+      status: { type: string, default: "" }
+      project_number: { type: string, default: "" }
+      factory_repository: { type: string, default: MrJean/dark-factory }
+      factory_ref: { type: string, default: v1 }
+    secrets:
+      # Projects owned by a personal account can't be reached by a GitHub App or GITHUB_TOKEN,
+      # so this uses a classic PAT with only the `project` scope.
+      PROJECT_PAT: { required: false }
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: ${{ inputs.factory_repository }}
+          ref: ${{ inputs.factory_ref }}
+          path: .factory-core
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Update the board
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_PAT }}
+          PROJECT_OWNER: ${{ github.repository_owner }}
+          PROJECT_NUMBER: ${{ inputs.project_number }}
+          ISSUE_URL: ${{ inputs.issue_url }}
+          STATUS: ${{ inputs.status }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then echo "No PROJECT_PAT secret; skipping board sync."; exit 0; fi
+          bash .factory-core/scripts/board-sync.sh

@@ -1,0 +1,121 @@
+name: "Factory · Coder"
+
+# Builds a ticket on factory/issue-N and opens a PR (mode: build, number = issue),
+# or fixes reviewer / tester findings on a factory PR (mode: fix-review | fix-test, number = PR).
+# Its push wakes the reviewer through the pull_request event.
+
+on:
+  workflow_call:
+    inputs:
+      number: { type: string, required: true }
+      mode: { type: string, required: true, description: "build | fix-review | fix-test" }
+      app_id: { type: string, required: true }
+      factory_repository: { type: string, default: MrJean/dark-factory }
+      factory_ref: { type: string, default: v1 }
+      config_path: { type: string, default: factory.yml }
+      entry_workflow: { type: string, default: dark-factory.yml }
+    secrets:
+      ANTHROPIC_API_KEY: { required: true }
+      FACTORY_APP_PRIVATE_KEY: { required: true }
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: factory-coder-${{ inputs.number }}
+      cancel-in-progress: false
+    env:
+      NUMBER: ${{ inputs.number }}
+      MODE: ${{ inputs.mode }}
+      CORE: .factory-core
+      CONFIG_PATH: ${{ inputs.config_path }}
+      ENTRY_WORKFLOW: ${{ inputs.entry_workflow }}
+    steps:
+      - name: Get factory bot token
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ inputs.app_id }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+
+      - name: Check out the project
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          token: ${{ steps.app.outputs.token }}
+          fetch-depth: 0
+
+      - name: Check out the factory
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: ${{ inputs.factory_repository }}
+          ref: ${{ inputs.factory_ref }}
+          path: .factory-core
+          persist-credentials: false
+
+      - name: Load config
+        id: cfg
+        run: bash "$CORE/scripts/lib/load-config.sh" coder
+
+      - name: Prepare the branch and task
+        id: prep
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          DEFAULT_BRANCH: ${{ steps.cfg.outputs.project_default_branch }}
+          CMD_LINT: ${{ steps.cfg.outputs.commands_lint }}
+          CMD_TYPECHECK: ${{ steps.cfg.outputs.commands_typecheck }}
+          CMD_TEST: ${{ steps.cfg.outputs.commands_test }}
+          CMD_BUILD: ${{ steps.cfg.outputs.commands_build }}
+          CMD_E2E: ${{ steps.cfg.outputs.commands_e2e }}
+        run: bash "$CORE/scripts/coder-prepare.sh"
+
+      - name: Commit as the factory bot
+        if: steps.prep.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: bash "$CORE/scripts/lib/bot-identity.sh"
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: steps.prep.outputs.skip == 'false'
+        with:
+          node-version: ${{ steps.cfg.outputs.project_node_version }}
+
+      - name: Install dependencies
+        if: steps.prep.outputs.skip == 'false'
+        env:
+          CMD: ${{ steps.cfg.outputs.commands_install }}
+        run: bash -c "$CMD"
+
+      - name: Coding agent
+        id: claude
+        if: steps.prep.outputs.skip == 'false'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ steps.app.outputs.app-slug }}[bot]
+          prompt: |
+            Read `.factory-core/agents/coder/AGENT.md` and follow it exactly.
+            Your task brief is `.factory/task.md`.
+          claude_args: |
+            --model ${{ steps.cfg.outputs.models_coder }}
+            --max-turns 120
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm:*),Bash(npx:*),Bash(pnpm:*),Bash(yarn:*),Bash(node:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(ls:*),Bash(mkdir:*),Bash(rm:*),Bash(mv:*),Bash(cp:*)"
+            --disallowedTools "Bash(npm publish:*),Bash(git push:*),Bash(git commit:*)"
+            --json-schema '${{ steps.cfg.outputs.schema }}'
+
+      - name: Commit, push and open the PR
+        if: always() && steps.prep.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          RESULT: ${{ steps.claude.outputs.structured_output }}
+          JOB_STATUS: ${{ steps.claude.outcome }}
+          BRANCH: ${{ steps.prep.outputs.branch }}
+          ISSUE: ${{ steps.prep.outputs.issue }}
+          PR: ${{ steps.prep.outputs.pr }}
+          DEFAULT_BRANCH: ${{ steps.cfg.outputs.project_default_branch }}
+        run: bash "$CORE/scripts/coder-finish.sh"

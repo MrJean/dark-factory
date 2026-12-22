@@ -1,0 +1,30 @@
+name: Self-test
+
+# The factory's own CI: lint every workflow and script, and run the script tests.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Install linters
+        run: pip install --quiet shellcheck-py actionlint-py
+      - name: shellcheck
+        run: shellcheck -S warning scripts/*.sh scripts/lib/*.sh setup/*.sh tests/*.sh
+      - name: actionlint
+        run: actionlint -shellcheck "$(which shellcheck)" .github/workflows/*.yml templates/*/.github/workflows/*.yml
+      - name: Validate agent schemas
+        run: for f in agents/*/schema.json; do jq -e .type "$f" >/dev/null || exit 1; done
+      - name: Script tests
+        run: bash tests/run.sh

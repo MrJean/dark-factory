@@ -1,0 +1,87 @@
+name: "Factory · Triage"
+
+# Qualifies a new ticket: labels, acceptance criteria, plan; then Ready, Needs human or duplicate.
+
+on:
+  workflow_call:
+    inputs:
+      number: { type: string, required: true, description: Issue number }
+      app_id: { type: string, required: true }
+      factory_repository: { type: string, default: MrJean/dark-factory }
+      factory_ref: { type: string, default: v1 }
+      config_path: { type: string, default: factory.yml }
+      entry_workflow: { type: string, default: dark-factory.yml }
+    secrets:
+      ANTHROPIC_API_KEY: { required: true }
+      FACTORY_APP_PRIVATE_KEY: { required: true }
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: factory-triage-${{ inputs.number }}
+      cancel-in-progress: true
+    env:
+      NUMBER: ${{ inputs.number }}
+      CORE: .factory-core
+      CONFIG_PATH: ${{ inputs.config_path }}
+      ENTRY_WORKFLOW: ${{ inputs.entry_workflow }}
+    steps:
+      - name: Get factory bot token
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ inputs.app_id }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+
+      - name: Check out the project
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Check out the factory
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: ${{ inputs.factory_repository }}
+          ref: ${{ inputs.factory_ref }}
+          path: .factory-core
+          persist-credentials: false
+
+      - name: Load config
+        id: cfg
+        run: bash "$CORE/scripts/lib/load-config.sh" triage
+
+      - name: Prepare
+        id: prep
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: bash "$CORE/scripts/triage-prepare.sh"
+
+      - name: Triage agent
+        id: claude
+        if: steps.prep.outputs.skip == 'false'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ steps.app.outputs.app-slug }}[bot]
+          prompt: |
+            Read `.factory-core/agents/triage/AGENT.md` and follow it exactly.
+            The ticket to triage is issue #${{ inputs.number }}.
+          claude_args: |
+            --model ${{ steps.cfg.outputs.models_triage }}
+            --max-turns 30
+            --allowedTools Read,Glob,Grep
+            --json-schema '${{ steps.cfg.outputs.schema }}'
+
+      - name: Apply the decision
+        if: always() && steps.prep.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          RESULT: ${{ steps.claude.outputs.structured_output }}
+          HUMAN_GATE: ${{ steps.cfg.outputs.gates_human_ready }}
+        run: bash "$CORE/scripts/triage-decision.sh"

@@ -59,6 +59,6 @@ echo "  updated  package.json scripts (lint, typecheck, test)"
 cat <<'EOF'
 
 Next, in the app folder:
-  npm i -D vitest @vitejs/plugin-react jsdom @testing-library/react @testing-library/dom
+  npm i -D @types/node@22 vitest @vitejs/plugin-react jsdom @testing-library/react @testing-library/dom
   npm run lint && npm run typecheck && npm test && npm run build
 EOF
