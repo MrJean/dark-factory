@@ -53,21 +53,24 @@ incident_url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "Incident: de
 incident="${incident_url##*/}"
 set_status "$incident" needs-human      # opened by the bot, so triage ignores it
 
-APP_SLUG="$APP_SLUG" GITHUB_OUTPUT=/dev/null bash "$(dirname "$0")/lib/bot-identity.sh" >/dev/null
-branch="factory/revert-$short"
-git switch -q -c "$branch"
-if git revert --no-edit HEAD && bash "$(dirname "$0")/lib/push.sh" "$branch"; then
+for i in ${ISSUES:-}; do
+  # Not reopened: a reopen re-triggers triage, which would queue the ticket for a rebuild.
+  gh issue comment "$i" --repo "$GITHUB_REPOSITORY" \
+    --body "The deploy containing this ticket failed its smoke test and is being reverted. See #$incident. Reopen this issue to have the factory build it again." >/dev/null
+  set_status "$i" needs-human
+done
+# Revert last, and never let a git failure stop the run: the incident and tickets are already updated.
+revert() {
+  APP_SLUG="$APP_SLUG" GITHUB_OUTPUT=/dev/null bash "$(dirname "$0")/lib/bot-identity.sh" >/dev/null || return 1
+  local branch="factory/revert-$short"
+  git switch -q -c "$branch" || return 1
+  git revert --no-edit HEAD || return 1
+  bash "$(dirname "$0")/lib/push.sh" "$branch" || return 1
   printf 'Reverts %s, whose deploy failed the smoke test. See #%s.\n' "$short" "$incident" > .factory/revert.md
   gh pr create --repo "$GITHUB_REPOSITORY" --base "$DEFAULT_BRANCH" --head "$branch" \
     --title "Revert $short: failed deploy smoke test" --body-file .factory/revert.md --label factory >/dev/null
-else
+}
+if ! revert; then
   gh issue comment "$incident" --repo "$GITHUB_REPOSITORY" --body "The automatic revert failed (a conflict, or it touches files the factory may not push). Revert $short by hand." >/dev/null
 fi
-
-for i in ${ISSUES:-}; do
-  gh issue comment "$i" --repo "$GITHUB_REPOSITORY" \
-    --body "The deploy containing this ticket failed its smoke test and is being reverted. See #$incident." >/dev/null
-  gh issue reopen "$i" --repo "$GITHUB_REPOSITORY" >/dev/null || true
-  set_status "$i" needs-human
-done
 exit 1

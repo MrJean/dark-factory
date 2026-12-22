@@ -253,6 +253,14 @@ run deploy-decision.sh
 rc_is 1
 called "issue create --repo me/app --title Incident: deploy 3f00294 is broken"
 
+setup "deploy: a broken deploy does not reopen its tickets"
+export JOB_STATUS=success ISSUES=1 PR=2 DEPLOY_URL=https://x.github.io/app/ GITHUB_SHA=3f00294abc APP_SLUG=bot
+export RESULT='{"healthy":false,"summary":"404","checks":[]}'
+rule "issue create *" "https://github.com/me/app/issues/9"
+run deploy-decision.sh
+not_called "issue reopen"
+called "issue edit 1 --repo me/app --add-label status:needs-human"
+
 # ---------------------------------------------------------------- findings rendering
 setup "findings render blocking first with file and line"
 out=$(source "$ROOT/scripts/lib/common.sh"; findings_markdown '{"findings":[{"severity":"minor","file":"b.ts","issue":"nit","suggestion":"s"},{"severity":"blocking","file":"a.ts","line":3,"issue":"bug","suggestion":"fix"}]}')
