@@ -234,6 +234,25 @@ called "project item-add 1 --owner @me"
 called "project item-edit --id"
 called "--single-select-option-id O2"
 
+
+# ---------------------------------------------------------------- deploy
+setup "deploy: a smoke test that didn't run never rolls back"
+export JOB_STATUS=failure RESULT="" ISSUES=1 PR=2 DEPLOY_URL=https://x.github.io/app/ GITHUB_SHA=3f00294abc APP_SLUG=bot
+run deploy-decision.sh
+rc_is 1
+not_called "issue create"
+not_called "pr create"
+called "--add-label status:done"
+
+setup "deploy: an unhealthy verdict opens an incident"
+export JOB_STATUS=success ISSUES="" PR=2 DEPLOY_URL=https://x.github.io/app/ GITHUB_SHA=3f00294abc APP_SLUG=bot
+export RESULT='{"healthy":false,"summary":"404","checks":[{"url":"https://x.github.io/app/","ok":false}]}'
+rule "issue create *" "https://github.com/me/app/issues/9"
+(cd "$WORK" && git init -q && git -c user.email=a@b -c user.name=a commit -q --allow-empty -m one && git -c user.email=a@b -c user.name=a commit -q --allow-empty -m two)
+run deploy-decision.sh
+rc_is 1
+called "issue create --repo me/app --title Incident: deploy 3f00294 is broken"
+
 # ---------------------------------------------------------------- findings rendering
 setup "findings render blocking first with file and line"
 out=$(source "$ROOT/scripts/lib/common.sh"; findings_markdown '{"findings":[{"severity":"minor","file":"b.ts","issue":"nit","suggestion":"s"},{"severity":"blocking","file":"a.ts","line":3,"issue":"bug","suggestion":"fix"}]}')

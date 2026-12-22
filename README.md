@@ -99,9 +99,13 @@ bash setup/setup-board.sh MrJean          # prints the board number
 Open the board, switch to **Board** view, set **Column by: Lane**.
 
 Create a classic personal access token (Settings → Developer settings → Personal access tokens →
-Tokens (classic)) with only the **`project`** scope ticked: the top-level box, "Full control of
-projects", not just `read:project`. Leave everything else unticked. If any project repo is
-private, also tick `repo`, so the token can see that repo's issues to put them on the board.
+Tokens (classic)) with these scopes, and nothing else:
+
+- **`project`**: the top-level box, "Full control of projects", not just `read:project`
+- **`read:org`** (under *admin:org*) and **`read:discussion`** (under *write:discussion*): read-only,
+  but `gh project` refuses to run without them
+- **`repo`**, only if a project repo is private, so the token can see its issues
+
 Set an expiry; when it lapses, only board sync stops. Boards owned by a personal account can't
 be reached by an App, so board sync is the one place that uses this token.
 

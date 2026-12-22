@@ -62,7 +62,7 @@ Needs human rather than looping.
 |---|---|
 | Nothing happens after opening an issue | The App isn't installed on the repo, `FACTORY_APP_ID` / `FACTORY_APP_PRIVATE_KEY` are missing, or the issue author isn't you/a collaborator. |
 | Tickets stay in Ready | The dispatcher can't run workflows: the App needs **Actions: Read and write**. Or the parallel limit is full. |
-| Board doesn't update | `PROJECT_PAT` missing or expired, or `PROJECT_NUMBER` not set. Labels still work. |
+| Board doesn't update | `PROJECT_PAT` missing, expired, or missing a scope (it needs `project`, `read:org`, `read:discussion`), or `PROJECT_NUMBER` not set. Labels still work. |
 | PRs never merge | Check the required checks on the PR. With the check lock on, `agent-review` / `agent-test` must come from the factory App; re-run `setup-project.sh` with `--no-check-lock` to drop the lock if needed. |
 | Site 404s on Pages | Pages source must be **GitHub Actions** (Settings → Pages), and links must go through `next/link` so the base path is added. |
 | Ticket stays in Testing after its PR merged | The merge didn't start a deploy. Run *Dark Factory* → `deploy` by hand and check that the deploy job ran on the push to main. |

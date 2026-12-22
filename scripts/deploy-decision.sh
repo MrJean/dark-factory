@@ -8,8 +8,18 @@ source "$(dirname "$0")/lib/common.sh"
 mkdir -p .factory
 
 short="${GITHUB_SHA:0:7}"
+
+# The smoke test itself didn't run (tooling error, API limit, timeout). That says nothing about
+# the site, so never roll back on it: report, keep the tickets moving, and fail this job.
 if [[ "${JOB_STATUS:-success}" != "success" || -z "${RESULT:-}" ]]; then
-  RESULT='{"healthy":false,"summary":"The deploy agent did not produce a result.","checks":[]}'
+  for i in ${ISSUES:-}; do
+    printf '<!-- factory-deploy -->\n### Deployed, but not verified ⚠️\n\nThe site was deployed to %s (commit %s), but the deploy agent could not run its smoke test ([run](%s)). Please check the site yourself.\n' \
+      "$DEPLOY_URL" "$short" "$(run_url)" > .factory/unverified.md
+    gh issue comment "$i" --repo "$GITHUB_REPOSITORY" --body-file .factory/unverified.md >/dev/null
+    set_status "$i" "done"
+  done
+  log "deploy $short is live but unverified: the smoke test did not run"
+  exit 1
 fi
 healthy=$(jq -r '.healthy' <<<"$RESULT")
 

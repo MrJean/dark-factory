@@ -180,13 +180,13 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           SMOKE_PATHS: ${{ steps.cfg.outputs.deploy_smoke_paths }}
         run: bash "$CORE/scripts/deploy-prepare.sh"
+      # The base action: the full action refuses `push` events, and this run is trusted
+      # (a push to the default branch), so no event or actor handling is needed.
       - name: Deploy agent (smoke test)
         id: claude
-        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        uses: anthropics/claude-code-action/base-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ steps.app.outputs.app-slug }}[bot]
           prompt: |
             Read `.factory-core/agents/deployer/AGENT.md` and follow it exactly.
             The live site is at ${{ env.DEPLOY_URL }}.

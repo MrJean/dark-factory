@@ -53,7 +53,7 @@ echo "== Secrets"
 missing=()
 if [[ -n "${ANTHROPIC_API_KEY:-}" ]]; then gh secret set ANTHROPIC_API_KEY --repo "$REPO" --body "$ANTHROPIC_API_KEY"; else missing+=("gh secret set ANTHROPIC_API_KEY --repo $REPO"); fi
 if [[ -n "${FACTORY_APP_KEY_FILE:-}" ]]; then gh secret set FACTORY_APP_PRIVATE_KEY --repo "$REPO" < "$FACTORY_APP_KEY_FILE"; else missing+=("gh secret set FACTORY_APP_PRIVATE_KEY --repo $REPO < path/to/app.private-key.pem"); fi
-if [[ -n "${PROJECT_PAT:-}" ]]; then gh secret set PROJECT_PAT --repo "$REPO" --body "$PROJECT_PAT"; else missing+=("gh secret set PROJECT_PAT --repo $REPO      # classic PAT, scope: project"); fi
+if [[ -n "${PROJECT_PAT:-}" ]]; then gh secret set PROJECT_PAT --repo "$REPO" --body "$PROJECT_PAT"; else missing+=("gh secret set PROJECT_PAT --repo $REPO      # classic PAT: project, read:org, read:discussion"); fi
 if [[ -n "${NETLIFY_AUTH_TOKEN:-}" ]]; then gh secret set NETLIFY_AUTH_TOKEN --repo "$REPO" --body "$NETLIFY_AUTH_TOKEN"; fi
 
 echo "== Repository settings"
