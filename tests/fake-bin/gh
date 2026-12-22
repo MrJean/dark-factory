@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Fake gh for script tests. Logs every call to $GH_LOG and answers from $GH_RULES:
+# a file of "<glob>\t<answer>" lines; the first glob matching the full argument string wins.
+# Answers are printed with printf %b, so \n works. "!fail" makes the call fail.
+args="$*"
+echo "$args" >> "${GH_LOG:?}"
+if [[ -f "${GH_RULES:-}" ]]; then
+  while IFS=$'\t' read -r pattern answer; do
+    [[ -z "$pattern" ]] && continue
+    # shellcheck disable=SC2053  # glob match is intended
+    if [[ "$args" == $pattern ]]; then
+      [[ "$answer" == "!fail" ]] && exit 1
+      printf '%b' "$answer"
+      [[ -n "$answer" ]] && echo
+      exit 0
+    fi
+  done < "$GH_RULES"
+fi
+exit 0

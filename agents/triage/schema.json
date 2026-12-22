@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "properties": {
+    "decision": { "type": "string", "enum": ["ready", "needs_human", "duplicate"] },
+    "duplicate_of": { "type": "integer" },
+    "type": { "type": "string", "enum": ["feature", "bug", "chore", "docs"] },
+    "priority": { "type": "string", "enum": ["p1", "p2", "p3"] },
+    "summary": { "type": "string" },
+    "acceptance_criteria": { "type": "array", "items": { "type": "string" } },
+    "plan": { "type": "string" },
+    "questions": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["decision", "duplicate_of", "type", "priority", "summary", "acceptance_criteria", "plan", "questions"]
+}

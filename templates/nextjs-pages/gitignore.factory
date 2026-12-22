@@ -1,0 +1,5 @@
+# Dark factory scratch folders
+.factory/
+.factory-core/
+# Static export
+out/

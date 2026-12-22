@@ -1,0 +1,34 @@
+# This project's contract with the dark factory (MrJean/dark-factory).
+# Anything not set here uses the factory defaults (config/defaults.yml in the factory repo).
+# Project rules for the agents live in CLAUDE.md, not here.
+
+project:
+  default_branch: main
+  node_version: "22"
+
+commands:
+  install: npm ci
+  lint: npm run lint
+  typecheck: npm run typecheck
+  test: npm test
+  build: npm run build
+  e2e: ""
+
+build:
+  output_dir: out
+
+limits:
+  max_parallel_coders: 2
+  max_review_rounds: 5
+  max_test_rounds: 3
+
+gates:
+  human_ready: false     # true: you start each ticket yourself by adding status:ready
+
+tester:
+  enabled: true
+
+deploy:
+  target: github-pages   # later: netlify (set netlify_site_id and the NETLIFY_AUTH_TOKEN secret)
+  netlify_site_id: ""
+  smoke_paths: "/"

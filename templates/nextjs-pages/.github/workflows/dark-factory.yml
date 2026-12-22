@@ -1,0 +1,152 @@
+name: Dark Factory
+
+# The only factory file in this project: it routes GitHub events to the shared factory at
+# MrJean/dark-factory. Project settings live in factory.yml; project rules in CLAUDE.md.
+# Every `uses:` points at @v1, the factory's moving major-version tag. The factory checks out
+# its scripts at the same tag. To pin an exact release, change @v1 to e.g. @v1.2.0 below and
+# add `factory_ref: v1.2.0` to each job's `with:`.
+
+on:
+  issues:
+    types: [opened, reopened, labeled]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "7,27,47 * * * *"   # dispatcher + recovery, every 20 minutes
+  workflow_dispatch:
+    inputs:
+      agent:
+        description: Agent to run
+        type: choice
+        options: [triage, dispatch, coder, reviewer, tester, deploy, recovery]
+      number:
+        description: Issue or pull request number (triage, coder, reviewer, tester)
+        type: string
+        default: ""
+      mode:
+        description: "Coder mode: build (issue) | fix-review | fix-test (PR)"
+        type: string
+        default: build
+
+permissions: {}
+
+jobs:
+  triage:
+    if: >-
+      (github.event_name == 'issues' && (github.event.action == 'opened' || github.event.action == 'reopened') &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)) ||
+      (github.event_name == 'workflow_dispatch' && inputs.agent == 'triage')
+    uses: MrJean/dark-factory/.github/workflows/factory-triage.yml@v1
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      number: ${{ github.event.issue.number || inputs.number }}
+      app_id: ${{ vars.FACTORY_APP_ID }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+
+  board:
+    if: >-
+      github.event_name == 'issues' &&
+      (github.event.action == 'opened' || startsWith(github.event.label.name, 'status:'))
+    uses: MrJean/dark-factory/.github/workflows/factory-board-sync.yml@v1
+    permissions:
+      contents: read
+    with:
+      issue_url: ${{ github.event.issue.html_url }}
+      status: ${{ github.event.action == 'opened' && 'status:inbox' || github.event.label.name }}
+      project_number: ${{ vars.PROJECT_NUMBER }}
+    secrets:
+      PROJECT_PAT: ${{ secrets.PROJECT_PAT }}
+
+  dispatch:
+    # Whenever a slot may have opened or a ticket became Ready.
+    if: >-
+      (github.event_name == 'issues' && github.event.action == 'labeled' &&
+       contains(fromJSON('["status:ready","status:needs-human","status:done","status:deploying"]'), github.event.label.name)) ||
+      (github.event_name == 'pull_request' && github.event.action == 'closed') ||
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.agent == 'dispatch')
+    uses: MrJean/dark-factory/.github/workflows/factory-dispatch.yml@v1
+    permissions:
+      contents: read
+    with:
+      app_id: ${{ vars.FACTORY_APP_ID }}
+    secrets:
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+
+  coder:
+    if: github.event_name == 'workflow_dispatch' && inputs.agent == 'coder'
+    uses: MrJean/dark-factory/.github/workflows/factory-coder.yml@v1
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      number: ${{ inputs.number }}
+      mode: ${{ inputs.mode }}
+      app_id: ${{ vars.FACTORY_APP_ID }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+
+  reviewer:
+    if: >-
+      (github.event_name == 'pull_request' && github.event.action != 'closed' &&
+       !github.event.pull_request.draft &&
+       github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && inputs.agent == 'reviewer')
+    uses: MrJean/dark-factory/.github/workflows/factory-reviewer.yml@v1
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      number: ${{ github.event.pull_request.number || inputs.number }}
+      app_id: ${{ vars.FACTORY_APP_ID }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+
+  tester:
+    if: github.event_name == 'workflow_dispatch' && inputs.agent == 'tester'
+    uses: MrJean/dark-factory/.github/workflows/factory-tester.yml@v1
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      number: ${{ inputs.number }}
+      app_id: ${{ vars.FACTORY_APP_ID }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+
+  deploy:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.agent == 'deploy')
+    uses: MrJean/dark-factory/.github/workflows/factory-deploy.yml@v1
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      app_id: ${{ vars.FACTORY_APP_ID }}
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+
+  recovery:
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.agent == 'recovery')
+    uses: MrJean/dark-factory/.github/workflows/factory-recovery.yml@v1
+    permissions:
+      contents: read
+    with:
+      app_id: ${{ vars.FACTORY_APP_ID }}
+    secrets:
+      FACTORY_APP_PRIVATE_KEY: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}

@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "healthy": { "type": "boolean" },
+    "summary": { "type": "string" },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string" },
+          "ok": { "type": "boolean" },
+          "note": { "type": "string" }
+        },
+        "required": ["url", "ok"]
+      }
+    }
+  },
+  "required": ["healthy", "summary", "checks"]
+}

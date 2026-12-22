@@ -1,0 +1,27 @@
+name: Factory ticket
+description: Something for the factory to build. The dark factory triages, builds, tests and deploys it.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+      description: What should change? Describe the result, not the code.
+      placeholder: Add an About page with a short bio and a link to my GitHub profile.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: Optional. Context helps the agents make good small decisions.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Done when
+      description: How will you (and the test agent, in a browser) know it is done? One check per line.
+      placeholder: |
+        - /about/ shows the bio
+        - The header links to /about/
+        - Works on mobile widths
+    validations:
+      required: true

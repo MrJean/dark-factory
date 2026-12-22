@@ -1,0 +1,24 @@
+# macOS
+.DS_Store
+._*
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Local secrets (GitHub App keys, tokens)
+.env
+.env.*
+*.pem
+
+# Factory scratch folders, if scripts are run locally against this repo
+.factory/
+.factory-core/
+
+# Logs
+*.log
+
+# Local Claude Code settings
+.claude/settings.local.json

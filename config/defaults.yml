@@ -1,0 +1,42 @@
+# Factory defaults. A project's factory.yml overrides any of these keys.
+# Keys are flattened for workflows: models.coder -> models_coder.
+
+project:
+  default_branch: main
+  node_version: "22"
+
+commands:
+  install: npm ci
+  lint: npm run lint
+  typecheck: npm run typecheck
+  test: npm test
+  build: npm run build
+  e2e: ""            # optional, e.g. "npm run test:e2e"
+
+build:
+  output_dir: out    # folder the static build writes to
+
+models:
+  triage: claude-sonnet-5-5
+  coder: claude-opus-5-5
+  reviewer: claude-opus-5-5
+  tester: claude-sonnet-5-5
+  deployer: claude-sonnet-5-5
+
+limits:
+  max_parallel_coders: 2     # tickets in progress / review / testing at the same time
+  max_review_rounds: 5       # reviewer <-> coder rounds before a human takes over
+  max_test_rounds: 3         # tester <-> coder rounds before a human takes over
+  max_recovery_retries: 2    # times the recovery job may restart a stuck ticket
+  stale_minutes: 60          # a ticket with no activity for this long counts as stuck
+
+gates:
+  human_ready: false         # true: triage leaves clear tickets in Inbox; you add status:ready
+
+tester:
+  enabled: true
+
+deploy:
+  target: github-pages       # github-pages | netlify | none
+  netlify_site_id: ""
+  smoke_paths: "/"           # space-separated paths the deploy agent must check, besides changed pages

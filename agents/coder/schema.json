@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "status": { "type": "string", "enum": ["done", "blocked"] },
+    "pr_title": { "type": "string" },
+    "summary": { "type": "string" },
+    "blocked_reason": { "type": "string" }
+  },
+  "required": ["status", "pr_title", "summary"]
+}
